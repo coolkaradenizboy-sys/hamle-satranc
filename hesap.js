@@ -17,7 +17,7 @@ const gonder = async (yol, veri, jeton) => {
   const m = await r.text(); let d = null; try { d = m ? JSON.parse(m) : null; } catch (e) {}
   return { ok: r.ok, durum: r.status, d };
 };
-const oturumYaz = (d, ad) => sakla({ id: d.user.id, ad, a: d.access_token, y: d.refresh_token, son: Date.now() + d.expires_in * 1000 });
+const oturumYaz = (d, ad) => sakla({ ...(O?.id === d.user.id ? { puan: O.puan } : {}), id: d.user.id, ad, a: d.access_token, y: d.refresh_token, son: Date.now() + d.expires_in * 1000 });
 // süresi dolmak üzereyse yeniler; iki sekme aynı anda yenilemesin diye sırayla
 const kilitli = f => navigator.locks ? navigator.locks.request('hamle-oturum', f) : f();
 async function jeton(zorla) {
@@ -36,7 +36,7 @@ async function cagir(is, veri) {
   let r = await gonder('/rest/v1/rpc/' + is, veri, await jeton());
   if (r.durum === 401) r = await gonder('/rest/v1/rpc/' + is, veri, await jeton(true));
   if (r.ok) return r.d;
-  const h = r.d?.message, m = { sinir: 'Çok sık oda kurdun, biraz sonra tekrar dene.', dolu: 'Bu oda kodu dolu, tekrar dene.', yok: 'Bu oda kapanmış.', sira: 'Maç bu arada değişti.' }[h];
+  const h = r.d?.message, m = { sinir: 'Çok sık oda kurdun, biraz sonra tekrar dene.', dolu: 'Bu oda kodu dolu, tekrar dene.', yok: 'Bu oda kapanmış.', sure: 'Bu süre seçilemiyor.', sira: 'Maç bu arada değişti.' }[h];
   throw { hata: h || 'ag', mesaj: m };
 }
 
@@ -54,11 +54,18 @@ const ilerleme = tur => ({
   onSnapshot(f) { return izle(async () => f(goruntu(tur, await cagir('ilerleme_oku', { p_tur: tur }))), () => document.hidden ? 6e5 : 9e4); },
 });
 function oda(kod) {
-  let son = null, ver = null, degisti = Date.now();
-  const al = v => { if (v && son && v.surum < son.surum) return; if (v?.surum !== son?.surum) degisti = Date.now(); son = v; ver?.(goruntu(kod, v)); };
+  let son = null, ver = null, degisti = Date.now(), ist = {};
+  // biten süreli maçın puanını sunucuya hesaplatır; sonuç odanın kaydına yazılır
+  const puanIste = async () => {
+    const v = son; if (v?.durum !== 'bitti' || !v.sure || v.fb !== null || v.h.length < 2) return;
+    if (ist.no !== v.no) ist = { no: v.no, n: 0, t: 0 }; if (ist.n > 4 || Date.now() - ist.t < 2500) return; ist.n++; ist.t = Date.now();
+    const r = await gonder('/functions/v1/puan', { kod, no: v.no }, await jeton()); if (r.ok) al(await cagir('oda_oku', { p_kod: kod }));
+  };
+  const al = v => { if (v && son && v.surum < son.surum) return; if (v?.surum !== son?.surum) degisti = Date.now(); son = v; ver?.(goruntu(kod, v)); puanIste().catch(() => {}); };
   const ref = {
     id: kod, get: async () => { son = await cagir('oda_oku', { p_kod: kod }); return goruntu(kod, son); }, acquire: async () => ({ acquired: true }),
-    set: async v => al(await cagir('oda_kur', { p_kod: kod, p_siyah: !v.beyaz, p_av: v.avB || v.avS })),
+    set: async v => al(await cagir('oda_kur', { p_kod: kod, p_siyah: !v.beyaz, p_av: v.avB || v.avS, ...(v.sure ? { p_sure: v.sure, p_ek: v.ek } : {}) })),
+    sureBitti: async berabere => al(await cagir('oda_is', { p_kod: kod, p_is: berabere ? 'sureb' : 'sure' })),
     delete: () => cagir('oda_sil', { p_kod: kod }),
     async update(v) {
       const is = p_is => cagir('oda_is', { p_kod: kod, p_is });
@@ -72,8 +79,9 @@ function oda(kod) {
     },
     onSnapshot(f, hata) {
       let ilk = 1; ver = f;
-      const birak = izle(async () => { let v; try { v = await cagir('oda_oku', { p_kod: kod, p_surum: ilk ? 0 : son?.surum || 0 }); } catch (e) { if (e.hata === 'giris') hata?.({ code: 'revoked' }); throw e; } if (ver !== f) return false; if (!v?.ayni) { ilk = 0; al(v); } return !!v; },
-        () => document.hidden ? 8000 : son?.durum === 'bitti' ? 3000 : Date.now() - degisti > 18e4 ? 4000 : 1400);
+      const birak = izle(async () => { let v; try { v = await cagir('oda_oku', { p_kod: kod, p_surum: ilk ? 0 : son?.surum || 0 }); } catch (e) { if (e.hata === 'giris') hata?.({ code: 'revoked' }); throw e; } if (ver !== f) return false; if (!v?.ayni) { ilk = 0; al(v); } else puanIste().catch(() => {}); return !!v; },
+        // süreli maçta rakibi beklerken sık, sıra bendeyken seyrek bakar
+        () => { const s = son, ben = s?.siyah === O?.id ? 1 : 0; return s?.durum === 'bitti' ? 3000 : document.hidden ? 8000 : s?.sure && s.durum === 'oyun' ? s.h.length % 2 === ben ? 2500 : 700 : Date.now() - degisti > 18e4 ? 4000 : 1400; });
       return () => { ver = null; birak(); };
     },
   };
@@ -102,8 +110,9 @@ const altPanel = () => !O || kod ? '' : silS ? '<div class="koc hata">Hesabın, 
 async function girisYap(ad, sifre) {
   const r = await gonder('/auth/v1/token?grant_type=password', { email: sade(ad) + '@oyuncu.hamle.invalid', password: sifre });
   if (!r.ok) throw { hata: r.durum === 429 ? 'sinir' : r.durum < 500 ? 'giris' : 'ag' };
-  oturumYaz(r.d, ad); const b = await cagir('ben'); if (b?.ad) sakla({ ...O, ad: b.ad });
+  oturumYaz(r.d, ad); await benAl();
 }
+const benAl = async () => { const b = await cagir('ben'); if (b?.ad && b.id === O?.id) { sakla({ ...O, ad: b.ad, puan: b.puan }); yaz(); } };
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'hesapf') return; e.preventDefault(); if (is) return;
   const g = i => document.getElementById(i), not = m => { const n = g('h-not'); if (n) n.textContent = m; }, ad = (adS = g('h-ad').value.trim()), sifre = g('h-sifre').value, m = mod;
@@ -126,5 +135,6 @@ const eylem = {
   async hsil() { try { await cagir('hesap_sil'); } catch (e) { silS = 0; return yaz(); } silS = 0; sakla(null); mod = kod = adS = ''; window.HAMLE.hesap(); },
 };
 addEventListener('storage', e => { if (e.key !== YER) return; const eski = O?.id; O = oku(); if (O?.id !== eski) window.HAMLE?.hesap(); }); // başka sekmede giriş ya da çıkış
-window.HESAP = { get id() { return O?.id || ''; }, get ad() { return O?.ad || ''; }, panel, altPanel, eylem };
+window.HESAP = { get id() { return O?.id || ''; }, get ad() { return O?.ad || ''; }, get puan() { return O?.puan; }, puanYaz(p) { if (O) sakla({ ...O, puan: p }); }, panel, altPanel, eylem };
+if (O) setTimeout(() => benAl().catch(() => {}), 1500); // puan başka cihazda değişmiş olabilir
 })();

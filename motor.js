@@ -97,12 +97,15 @@ function ara({ms=500,derinlik=40,cok=1}={}){dug=0;dur=false;bitis=simdi()+ms;K1.
 // her kök hamleyi sabit derinlikte puanla (zayıf seviyeler için)
 function hepsi(d,ms=1500){dug=0;dur=false;bitis=simdi()+ms;const o=[];for(const m of yasal()){yap(m);const p=-neg(-MAT-1,MAT+1,d-1,1,true);geri();if(dur)break;o.push({uci:uci(m),puan:p})}return o.sort((x,y)=>y.puan-x.puan)}
 const SEV=[null,{d:1,t:150,sac:.3},{d:1,t:95,sac:.17},{d:2,t:65,sac:.09},{d:2,t:42,sac:.04},{d:3,t:28,sac:.015},{d:4,t:16,sac:0},{ms:350,t:9},{ms:1600,t:0}];
-function oyna(sv){const S=SEV[sv]||SEV[4];if(S.ms){const r=ara({ms:S.ms,cok:S.t?3:1}).satir;const y=r.filter(x=>x.puan>r[0].puan-S.t);return y[Math.random()*y.length|0].uci}
- const r=hepsi(S.d);if(!r.length)return'';if(r[0].puan>29990&&Math.random()>S.sac)return r[0].uci;if(Math.random()<S.sac){const y=r.filter(x=>x.puan>r[0].puan-450);return y[Math.random()*y.length|0].uci}
+// az: süreli maçta en çok kaç ms düşünsün
+function oyna(sv,az=9e9){const S=SEV[sv]||SEV[4];if(S.ms){const r=ara({ms:Math.min(S.ms,az),cok:S.t?3:1}).satir;const y=r.filter(x=>x.puan>r[0].puan-S.t);return y[Math.random()*y.length|0].uci}
+ const r=hepsi(S.d,Math.min(1500,az));if(!r.length)return'';if(r[0].puan>29990&&Math.random()>S.sac)return r[0].uci;if(Math.random()<S.sac){const y=r.filter(x=>x.puan>r[0].puan-450);return y[Math.random()*y.length|0].uci}
  let T=0;const w=r.map(x=>{const q=Math.exp((x.puan-r[0].puan)/S.t);T+=q;return q});let z=Math.random()*T;for(let i=0;i<r.length;i++){z-=w[i];if(z<=0)return r[i].uci}return r[0].uci}
 const oku=(f,H)=>{yukle(f);for(const u of H||[]){const m=bul(u);if(!m)break;yap(m)}};
+// bu konuma gelene kadar alınan taşlar
+const alinan=()=>Array.from(sA.subarray(0,sp)).filter(Boolean);
 const perft=d=>{if(!d)return 1;const K=yasal();if(d===1)return K.length;let n=0;for(const m of K){yap(m);n+=perft(d-1);geri()}return n};
 yukle();
-return{yukle,oku,fen,yasal,yap,geri,uci,bul,san,tehdit,saldiri,degis,ara,hepsi,oyna,sonuc,deger,perft,kare,kareNo,bos,bosGeri,enUcuz,yetersiz,tahta:b,sah,DEGER,get sira(){return sira},get sayi(){return sp},get tam(){return tam},temizle(){tK.fill(0);tB.fill(0);gec.fill(0)}}}
-if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){const M=Motor();self.onmessage=e=>{const q=e.data;let r;try{M.oku(q.fen,q.hamle);r=q.is==='oyna'?M.oyna(q.seviye):q.is==='hepsi'?M.hepsi(q.derinlik||3,q.ms):M.ara(q)}catch(x){r={hata:String(x)}}self.postMessage({no:q.no,r})}}
+return{yukle,oku,fen,yasal,yap,geri,uci,bul,san,tehdit,saldiri,degis,ara,hepsi,oyna,sonuc,deger,perft,kare,kareNo,bos,bosGeri,enUcuz,yetersiz,alinan,tahta:b,sah,DEGER,get sira(){return sira},get sayi(){return sp},get tam(){return tam},temizle(){tK.fill(0);tB.fill(0);gec.fill(0)}}}
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){const M=Motor();self.onmessage=e=>{const q=e.data;let r;try{M.oku(q.fen,q.hamle);r=q.is==='oyna'?M.oyna(q.seviye,q.az):q.is==='hepsi'?M.hepsi(q.derinlik||3,q.ms):M.ara(q)}catch(x){r={hata:String(x)}}self.postMessage({no:q.no,r})}}
 if(typeof module!=='undefined')module.exports=Motor;
