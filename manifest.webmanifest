@@ -1,7 +1,7 @@
 {
  "name": "Hamle Satranç",
  "short_name": "Hamle",
- "description": "Bilgisayara karşı satranç oyna, antrenör hatanı Türkçe açıklasın. Bulmacalar, dersler ve arkadaşınla online maç. Ücretsiz, indirmeden tarayıcıda.",
+ "description": "Chess.com ve Lichess maçlarını ücretsiz analiz et. Hatalarını Türkçe açıklar, doğru hamleyi okla gösterir. Kullanıcı adı, ekran görüntüsü ya da PGN yeter.",
  "lang": "tr",
  "start_url": "./",
  "scope": "./",
